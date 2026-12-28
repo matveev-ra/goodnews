@@ -4,3 +4,8 @@
 **/build/
 *.iml
 /local.properties
+/docs/screenshots/
+*.apk
+*.jks
+*.keystore
+GoodNews-backup-*.json

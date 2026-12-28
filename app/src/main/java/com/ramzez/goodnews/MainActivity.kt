@@ -1,7 +1,5 @@
 package com.ramzez.goodnews
 
-import android.app.DatePickerDialog
-import android.app.TimePickerDialog
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -19,26 +17,27 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import java.text.DateFormat
-import java.util.Calendar
+import java.text.SimpleDateFormat
 import java.util.Date
+import java.util.Locale
 
-private val Purple = Color(0xFF6750A4)
-private val Lavender = Color(0xFFEDE5F8)
-private val Surface = Color(0xFFFBF7FD)
-private fun dateLabel(at: Long): String =
-    DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(at))
+internal val Purple = Color(0xFF6750A4)
+internal val Lavender = Color(0xFFEDE5F8)
+internal val SurfaceColor = Color(0xFFFBF7FD)
+internal fun dateLabel(at: Long): String =
+    SimpleDateFormat("d MMMM yyyy · HH:mm", Locale.forLanguageTag("ru-RU")).format(Date(at))
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(statusBarStyle = androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         val store = TerritoryStore(this)
         val loaded = runCatching { store.read() }
         setContent {
-            MaterialTheme(colorScheme = lightColorScheme(primary = Purple, primaryContainer = Lavender, surface = Surface)) {
+            MaterialTheme(colorScheme = lightColorScheme(primary = Purple, primaryContainer = Lavender, surface = SurfaceColor)) {
                 if (loaded.isSuccess) TerritoryApp(loaded.getOrThrow(), store)
                 else Scaffold { padding ->
                     Text("Не удалось открыть хранилище участков.", Modifier.padding(padding).padding(24.dp))
@@ -52,11 +51,19 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun TerritoryApp(initial: TerritoryData, store: TerritoryStore) {
     var data by remember { mutableStateOf(initial) }
+    var peoplePage by rememberSaveable { mutableStateOf(false) }
     var territoryIndex by rememberSaveable { mutableIntStateOf(-1) }
     var groupIndex by rememberSaveable { mutableIntStateOf(-1) }
     var addressIndex by rememberSaveable { mutableIntStateOf(-1) }
+    var addressSort by rememberSaveable { mutableStateOf(AddressSort.NUMBER_ASC) }
+    var addressOutcomes by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    var profileExpanded by rememberSaveable { mutableStateOf(false) }
     var dialog by rememberSaveable { mutableStateOf<String?>(null) }
     var visitId by rememberSaveable { mutableStateOf<String?>(null) }
+    var quickIndex by rememberSaveable { mutableIntStateOf(-1) }
+    var returnToList by rememberSaveable { mutableStateOf(false) }
+    var pendingTerritoryDeletion by rememberSaveable { mutableIntStateOf(-1) }
+    var pendingAddressDeletion by rememberSaveable { mutableIntStateOf(-1) }
     val context = LocalContext.current
     val territory = data.territories.getOrNull(territoryIndex)
     val zone = data.zones.firstOrNull { it.number == territory?.zoneNumber }
@@ -88,115 +95,234 @@ private fun TerritoryApp(initial: TerritoryData, store: TerritoryStore) {
         }))
     }
 
+    fun closeHistory() {
+        addressIndex = -1
+        if (peoplePage) {
+            groupIndex = -1
+            territoryIndex = -1
+        }
+    }
+
     fun back() {
         when {
-            addressIndex >= 0 -> addressIndex = -1
+            addressIndex >= 0 -> closeHistory()
+            peoplePage -> peoplePage = false
             groupIndex >= 0 -> groupIndex = -1
             else -> territoryIndex = -1
         }
     }
 
-    BackHandler(territoryIndex >= 0) { back() }
-    Scaffold(
-        containerColor = Surface,
-        topBar = {
-            TopAppBar(
-                title = { Text(when {
-                    address != null && zone != null -> "${zone.type.addressLabel} ${address.number}"
-                    group != null -> group.label
-                    territory != null -> "Зона № ${territory.zoneNumber}"
-                    else -> "Good News"
-                }) },
-                navigationIcon = {
-                    if (territory != null) TextButton(onClick = ::back) { Text("‹ Назад", color = Color.White) }
-                },
-                actions = {
-                    if (territory == null) TextButton(onClick = { dialog = "settings" }) {
-                        Text("Настройки", color = Color.White)
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Purple, titleContentColor = Color.White)
-            )
+    val addressTitle = if (address != null && zone != null) "${zone.type.addressLabel} ${address.number}" else ""
+    val addressSubtitle = if (group != null) "${group.label} · Зона № ${territory.zoneNumber}" else ""
+    if (address != null && dialog == "visit") {
+        val editing = address.visits.firstOrNull { it.id == visitId }
+        val closeVisit = {
+            dialog = null
+            if (returnToList) addressIndex = -1
+            returnToList = false
         }
-    ) { padding ->
-        key(territoryIndex, groupIndex, addressIndex) {
-            Column(
-                Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                when {
-                    territory == null || zone == null -> {
-                        Text("Мои участки", style = MaterialTheme.typography.headlineSmall)
-                        Button(onClick = { dialog = "territory" }) { Text("＋ Добавить участок") }
-                        if (data.territories.isEmpty()) Text("Здесь появятся назначенные тебе участки.")
-                        data.territories.forEachIndexed { index, item ->
-                            val itemZone = data.zones.first { it.number == item.zoneNumber }
-                            RowCard("Зона № ${item.zoneNumber} · Мой номер ${item.start}",
-                                "${itemZone.type.label} · +${itemZone.step}") { territoryIndex = index }
+        key(dialog, visitId) {
+            val visitSubtitle = if (editing != null && zone != null)
+                "Зона № ${zone.number} · ${group.label} · $addressTitle"
+            else "$addressTitle · $addressSubtitle"
+            VisitForm(address, visitSubtitle, editing, close = closeVisit
+            ) { updatedAddress, visit ->
+                val updated = if (editing == null) updatedAddress.withNewVisit(visit) else updatedAddress.copy(
+                    visits = address.visits.map { if (it.id == visit.id) visit else it }
+                )
+                if (replaceAddress(updated)) closeVisit()
+            }
+        }
+        return
+    }
+
+    if (dialog == "territory") {
+        NewTerritoryScreen(data, { dialog = null }) { newZone, newTerritory ->
+            val zones = if (data.zones.any { it.number == newZone.number }) data.zones else data.zones + newZone
+            if (save(data.copy(zones = zones, territories = data.territories + newTerritory))) {
+                territoryIndex = data.territories.lastIndex
+                dialog = null
+            }
+        }
+        return
+    }
+
+    BackHandler(territoryIndex >= 0 || peoplePage) { back() }
+    if (peoplePage || territory == null || zone == null) {
+        RootNavigationDrawer(
+            peopleSelected = peoplePage,
+            openTerritories = { peoplePage = false },
+            openPeople = { peoplePage = true },
+            openSettings = { dialog = "settings" }
+        ) { openMenu ->
+            if (peoplePage) {
+                PeopleScreen(data, openMenu) { person ->
+                    profileExpanded = false
+                    territoryIndex = person.territoryIndex
+                    groupIndex = person.groupIndex
+                    addressIndex = person.addressIndex
+                }
+            } else {
+                MyTerritoriesScreen(
+                    data, open = { territoryIndex = it }, add = { dialog = "territory" },
+                    openMenu = openMenu,
+                    delete = { pendingTerritoryDeletion = it; dialog = "deleteTerritory" }
+                )
+            }
+        }
+    } else if (group == null) {
+        ZoneGroupsScreen(territory, zone, back = ::back, add = { dialog = "group" }, open = {
+            addressSort = AddressSort.NUMBER_ASC
+            addressOutcomes = arrayListOf()
+            groupIndex = it
+        })
+    } else {
+        val next = group.next(territory.start, zone.step)
+        val visibleAddresses = remember(group.addresses, addressSort, addressOutcomes) {
+            orderedAddresses(group.addresses, addressSort, addressOutcomes)
+        }
+        Scaffold(
+            containerColor = SurfaceColor,
+            topBar = {
+                TopAppBar(
+                    title = { Text(group.label) },
+                    navigationIcon = { BackArrowButton(::back) },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Purple, titleContentColor = Color.White)
+                )
+            },
+            bottomBar = {
+                val label = if (zone.type == AreaType.APARTMENTS) "квартиру" else "дом"
+                FixedAddButton("Добавить $label $next", enabled = next <= Int.MAX_VALUE) {
+                    replaceGroup(group.copy(addresses = group.addresses + Address(next.toInt())))
+                }
+            }
+        ) { padding ->
+            key(territoryIndex, groupIndex) {
+                Column(
+                    Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    ZoneNumberCard(territory.start, zone, showExample = true)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            if (zone.type == AreaType.APARTMENTS) "Квартиры" else "Дома",
+                            style = MaterialTheme.typography.titleLarge
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        OutlinedButton(
+                            onClick = { dialog = "manualAddress" },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                        ) {
+                            Text("＋ Свой номер", style = MaterialTheme.typography.labelMedium)
                         }
-                    }
-                    group == null -> {
-                        Text("${zone.type.label} · Мой номер ${territory.start} · +${zone.step}")
-                        Button(onClick = { dialog = "group" }) { Text("＋ Добавить ${zone.type.groupLabel}") }
-                        territory.groups.forEachIndexed { index, item ->
-                            RowCard(item.label, "Посещали ${item.addresses.count { it.visits.isNotEmpty() }} из ${item.addresses.size}") {
-                                groupIndex = index
+                        Spacer(Modifier.weight(1f))
+                        IconButton(onClick = { dialog = "addressFilters" }) {
+                            BadgedBox(badge = {
+                                if (addressOutcomes.isNotEmpty() || addressSort != AddressSort.NUMBER_ASC) {
+                                    Badge(containerColor = Purple)
+                                }
+                            }) {
+                                Icon(
+                                    painterResource(R.drawable.ic_address_filter),
+                                    contentDescription = "Фильтр и сортировка",
+                                    tint = Purple
+                                )
                             }
                         }
-                        TextButton(onClick = { dialog = "deleteTerritory" }) { Text("Удалить участок") }
                     }
-                    address == null -> {
-                        Text("Мой номер ${territory.start} · Шаг +${zone.step}")
-                        Text("Посещали ${group.addresses.count { it.visits.isNotEmpty() }} из ${group.addresses.size}")
-                        group.addresses.forEachIndexed { index, item ->
-                            val last = item.history.firstOrNull()
-                            val result = last?.let { it.marks.joinToString(" · ").ifEmpty { it.type.label } }
-                            val person = item.name.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
-                            val conversation = if (item.hasConversation) "  ↻" else ""
-                            RowCard("${zone.type.addressLabel} ${item.number}$person$conversation",
-                                if (last == null) "Ещё не посещали" else "$result\n${dateLabel(last.at)}") {
-                                addressIndex = index
-                            }
-                        }
-                        val next = group.next(territory.start, zone.step)
-                        Button(
-                            enabled = next <= Int.MAX_VALUE,
-                            onClick = { replaceGroup(group.copy(addresses = group.addresses + Address(next.toInt()))) }
-                        ) { Text("＋ Добавить ${if (zone.type == AreaType.APARTMENTS) "квартиру" else "дом"} $next") }
+                    if (visibleAddresses.isEmpty() && addressOutcomes.isNotEmpty()) {
+                        Text("Нет адресов с выбранными итогами.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    else -> {
-                        Text(group.label)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(address.name.ifBlank { "Имя не указано" }, Modifier.weight(1f))
-                            TextButton(onClick = { dialog = "name" }) { Text("Изменить имя") }
+                    visibleAddresses.forEach { (index, item) ->
+                        key(item.number) {
+                            AddressListRow(item, zone.type.addressLabel,
+                                quick = { quickIndex = index; dialog = "quick" },
+                                history = {
+                                    if (item.visits.isEmpty()) {
+                                        Toast.makeText(context, "Ещё нет посещений", Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        profileExpanded = false
+                                        addressIndex = index
+                                    }
+                                },
+                                delete = { pendingAddressDeletion = item.number; dialog = "deleteAddress" },
+                                edit = { visit ->
+                                    addressIndex = index
+                                    visitId = visit.id
+                                    returnToList = true
+                                    dialog = "visit"
+                                }
+                            )
                         }
-                        Button(onClick = { visitId = null; dialog = "visit" }) { Text("＋ Добавить посещение") }
-                        OutlinedButton(onClick = { dialog = "quick" }) { Text("Быстрые отметки") }
-                        Text("История посещений", style = MaterialTheme.typography.titleLarge)
-                        if (address.visits.isEmpty()) Text("Записей пока нет")
-                        address.history.forEach { visit ->
-                            val details = listOf(dateLabel(visit.at), visit.marks.joinToString(" · "), visit.notes)
-                                .filter { it.isNotBlank() }.joinToString("\n")
-                            RowCard(visit.type.label + "  ⋮", details) { visitId = visit.id; dialog = "visitActions" }
-                        }
-                        TextButton(onClick = { dialog = "deleteAddress" }) { Text("Удалить адрес") }
                     }
                 }
             }
         }
     }
 
-    val close = { dialog = null }
+    if (address != null && dialog == null) {
+        val historyTitle = if (peoplePage) "${address.personName} · $addressTitle" else addressTitle
+        val historySubtitle = if (peoplePage) {
+            "$addressSubtitle · Мой номер ${territory.start}"
+        } else addressSubtitle
+        AddressHistorySheet(address, historyTitle, historySubtitle,
+            profileExpanded = profileExpanded,
+            toggleProfile = { profileExpanded = !profileExpanded },
+            close = ::closeHistory,
+            changeName = { dialog = "name" },
+            changeLanguage = { dialog = "language" },
+            changeGender = { dialog = "gender" },
+            changeAge = { dialog = "age" },
+            addVisit = { visitId = null; dialog = "visit" },
+            editVisit = { visitId = it.id; dialog = "visit" },
+            deleteVisit = { visitId = it.id; dialog = "deleteVisit" }
+        )
+    }
+
+    val close = { dialog = null; pendingTerritoryDeletion = -1; pendingAddressDeletion = -1 }
     when (dialog) {
-        "settings" -> StepDialog(data, close) { apartments, houses ->
-            if (save(data.copy(apartmentStep = apartments, privateStep = houses))) close()
-        }
-        "territory" -> NewTerritoryDialog(data, close) { newZone, newTerritory ->
-            val zones = if (data.zones.any { it.number == newZone.number }) data.zones else data.zones + newZone
-            if (save(data.copy(zones = zones, territories = data.territories + newTerritory))) {
-                territoryIndex = data.territories.lastIndex
+        "addressFilters" -> if (group != null) {
+            AddressFiltersSheet(group.addresses, addressSort, addressOutcomes, close) { sort, outcomes ->
+                addressSort = sort
+                addressOutcomes = ArrayList(outcomes)
                 close()
             }
+        }
+        "manualAddress" -> if (group != null && zone != null) {
+            ManualAddressDialog(group, zone.type, close) { number ->
+                val updated = group.copy(addresses = group.addresses + Address(number, addedManually = true))
+                if (replaceGroup(updated)) close()
+            }
+        }
+        "quick" -> if (group != null && zone != null) {
+            val item = group.addresses.getOrNull(quickIndex)
+            if (item != null) QuickVisitDialog(
+                title = "${zone.type.addressLabel} ${item.number}",
+                subtitle = group.label,
+                close = close,
+                add = {
+                    returnToList = addressIndex < 0
+                    addressIndex = quickIndex
+                    visitId = null
+                    dialog = "visit"
+                }
+            ) { result, enteredText ->
+                val visit = Visit(
+                    VisitType.ATTEMPT,
+                    conversation = false,
+                    marks = listOf(result.label),
+                    notes = enteredText.takeIf { result.detailLabel == null }.orEmpty(),
+                    detail = enteredText.takeIf { result.detailLabel != null }
+                )
+                val updated = group.addresses.mapIndexed { index, old ->
+                    if (index == quickIndex) item.withNewVisit(visit) else old
+                }
+                if (replaceGroup(group.copy(addresses = updated))) close()
+            }
+        }
+        "settings" -> TerritorySettingsDialog(data, close, editSteps = { dialog = "steps" }, restore = ::save)
+        "steps" -> StepDialog(data, { dialog = "settings" }) { apartments, houses ->
+            if (save(data.copy(apartmentStep = apartments, privateStep = houses))) dialog = "settings"
         }
         "group" -> if (territory != null && zone != null) {
             val apartment = zone.type == AreaType.APARTMENTS
@@ -213,45 +339,91 @@ private fun TerritoryApp(initial: TerritoryData, store: TerritoryStore) {
                 if (replaceAddress(address.copy(name = name))) close()
             }
         }
-        "quick", "visit" -> if (address != null) {
-            val editing = address.visits.firstOrNull { it.id == visitId }.takeIf { dialog == "visit" }
-            VisitDialog(address, editing, quick = dialog == "quick", close = close) { name, visit ->
-                val visits = if (editing == null) address.visits + visit else
-                    address.visits.map { if (it.id == visit.id) visit else it }
-                if (replaceAddress(address.copy(name = name, visits = visits))) close()
+        "language" -> if (address != null) {
+            val language = address.foreignLanguage.orEmpty()
+            fun saveLanguage(value: String) {
+                if (replaceAddress(address.copy(languageOverride = value))) close()
+            }
+            InputDialog(
+                "Язык адреса", "Язык", initial = language, optional = true, close = close,
+                removeLanguage = if (language.isNotEmpty()) ({ saveLanguage("") }) else null
+            ) { value, _ -> saveLanguage(value) }
+        }
+        "gender", "age" -> if (address != null) {
+            PersonDetailsDialog(address.personDetails, editGender = dialog == "gender", close = close) { person ->
+                if (replaceAddress(address.copy(personOverride = person))) close()
             }
         }
-        "visitActions" -> AlertDialog(onDismissRequest = close, title = { Text("Действия с записью") },
-            confirmButton = { TextButton(onClick = { dialog = "visit" }) { Text("Редактировать") } },
-            dismissButton = { TextButton(onClick = { dialog = "deleteVisit" }) { Text("Удалить") } })
-        "deleteVisit" -> if (address != null) ConfirmDelete("Удалить посещение?", "Эта запись будет удалена из истории адреса.", close) {
-            if (replaceAddress(address.copy(visits = address.visits.filterNot { it.id == visitId }))) close()
-        }
-        "deleteAddress" -> if (group != null) ConfirmDelete("Удалить адрес?", "История посещений этого адреса будет удалена.", close) {
-            if (replaceGroup(group.copy(addresses = group.addresses.filterIndexed { index, _ -> index != addressIndex }))) {
-                addressIndex = -1
-                close()
+        "deleteVisit" -> if (address != null) {
+            val visit = address.visits.firstOrNull { it.id == visitId }
+            if (visit != null) ConfirmDelete(
+                "Удалить посещение?",
+                "Запись от ${dateLabel(visit.at)} будет удалена из истории адреса.",
+                close
+            ) {
+                if (replaceAddress(address.copy(visits = address.visits.filterNot { it.id == visit.id }))) close()
             }
         }
-        "deleteTerritory" -> if (territory != null) ConfirmDelete("Удалить участок?",
-            "Зона № ${territory.zoneNumber} · Мой номер ${territory.start}. Адреса и история этого участка будут удалены.", close) {
-            if (save(data.copy(territories = data.territories.filterIndexed { index, _ -> index != territoryIndex }))) {
-                territoryIndex = -1
-                close()
+        "deleteAddress" -> if (group != null && zone != null) {
+            val selected = group.addresses.firstOrNull { it.number == pendingAddressDeletion }
+            if (selected != null) ConfirmDelete(
+                "Удалить адрес?",
+                "${zone.type.addressLabel} ${selected.number} · ${group.label}. Записи о посещениях этого адреса будут удалены.",
+                close
+            ) {
+                if (replaceGroup(group.copy(addresses = group.addresses.filterNot { it.number == selected.number }))) close()
+            }
+        }
+        "deleteTerritory" -> {
+            val indexToDelete = if (pendingTerritoryDeletion >= 0) pendingTerritoryDeletion else territoryIndex
+            val selected = data.territories.getOrNull(indexToDelete)
+            if (selected != null) ConfirmDelete(
+                "Удалить участок?",
+                "Зона № ${selected.zoneNumber} · Мой номер ${selected.start}. Адреса и история этого участка будут удалены.",
+                close
+            ) {
+                if (save(data.copy(territories = data.territories.filterIndexed { index, _ -> index != indexToDelete }))) {
+                    territoryIndex = -1
+                    close()
+                }
             }
         }
     }
 }
 
 @Composable
-private fun RowCard(title: String, subtitle: String, open: () -> Unit) {
-    Card(onClick = open, modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = Lavender)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(subtitle, style = MaterialTheme.typography.bodyMedium)
-        }
+private fun ManualAddressDialog(group: AddressGroup, type: AreaType, close: () -> Unit, add: (Int) -> Unit) {
+    var input by rememberSaveable { mutableStateOf("") }
+    val number = input.toIntOrNull()?.takeIf { it > 0 }
+    val error = when {
+        input.isEmpty() -> null
+        number == null -> "Введите положительное целое число."
+        group.addresses.any { it.number == number } -> "Этот номер уже добавлен."
+        else -> null
     }
+    val apartment = type == AreaType.APARTMENTS
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text(if (apartment) "Добавить квартиру" else "Добавить дом") },
+        text = {
+            OutlinedTextField(
+                value = input,
+                onValueChange = { input = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(if (apartment) "Номер квартиры" else "Номер дома") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                singleLine = true,
+                isError = error != null,
+                supportingText = error?.let { message -> { Text(message) } }
+            )
+        },
+        confirmButton = {
+            Button(enabled = number != null && error == null, onClick = { number?.let(add) }) {
+                Text("Добавить")
+            }
+        },
+        dismissButton = { TextButton(onClick = close) { Text("Отмена") } }
+    )
 }
 
 @Composable
@@ -264,13 +436,15 @@ private fun ConfirmDelete(title: String, description: String, close: () -> Unit,
 @Composable
 private fun InputDialog(
     title: String, label: String, secondLabel: String? = null, initial: String = "",
-    optional: Boolean = false, close: () -> Unit, submit: (String, String) -> Unit
+    optional: Boolean = false, close: () -> Unit,
+    removeLanguage: (() -> Unit)? = null, submit: (String, String) -> Unit
 ) {
     var first by rememberSaveable { mutableStateOf(initial) }
     var second by rememberSaveable { mutableStateOf("") }
     AlertDialog(onDismissRequest = close, title = { Text(title) }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedTextField(first, { first = it }, label = { Text(label) }, singleLine = true)
+            if (removeLanguage != null) TextButton(onClick = removeLanguage) { Text("Убрать язык") }
             if (secondLabel != null) {
                 OutlinedTextField(second, { second = it }, label = { Text(secondLabel) }, singleLine = true,
                     isError = ',' in second, supportingText = { if (',' in second) Text("Укажи номер одного дома") })
@@ -304,111 +478,5 @@ private fun StepDialog(data: TerritoryData, close: () -> Unit, save: (Int, Int) 
         }
     }, confirmButton = {
         Button(enabled = a != null && h != null, onClick = { if (a != null && h != null) save(a, h) }) { Text("Сохранить") }
-    }, dismissButton = { TextButton(onClick = close) { Text("Отмена") } })
-}
-
-@Composable
-private fun NewTerritoryDialog(data: TerritoryData, close: () -> Unit, create: (Zone, Territory) -> Unit) {
-    var numberText by rememberSaveable { mutableStateOf("") }
-    var startText by rememberSaveable { mutableStateOf("") }
-    var type by rememberSaveable { mutableStateOf(AreaType.APARTMENTS) }
-    var stepText by rememberSaveable { mutableStateOf(data.defaultStep(type).toString()) }
-    val number = numberText.toIntOrNull()?.takeIf { it > 0 }
-    val old = data.zones.firstOrNull { it.number == number }
-    val step = old?.step ?: stepText.toIntOrNull()?.takeIf { it > 0 }
-    val start = startText.toIntOrNull()?.takeIf { step != null && it in 1..step }
-    val duplicate = data.territories.any { it.zoneNumber == number && it.start == start }
-    AlertDialog(onDismissRequest = close, title = { Text("Добавить участок") }, text = {
-        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            NumberField(numberText, "Номер зоны") { numberText = it }
-            if (old == null) {
-                AreaType.entries.forEach { candidate ->
-                    FilterChip(selected = type == candidate, onClick = {
-                        type = candidate
-                        stepText = data.defaultStep(candidate).toString()
-                    }, label = { Text(candidate.label) })
-                }
-                if (type == AreaType.APARTMENTS) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("50", "100").forEach { value ->
-                        FilterChip(selected = stepText == value, onClick = { stepText = value }, label = { Text("+$value") })
-                    }
-                }
-                NumberField(stepText, "Шаг зоны") { stepText = it }
-            } else Text("${old.type.label} · Шаг зоны +${old.step}")
-            NumberField(startText, if (step == null) "Мой номер" else "Мой номер · 1–$step") { startText = it }
-            if (duplicate) Text("Этот участок уже создан", color = MaterialTheme.colorScheme.error)
-        }
-    }, confirmButton = {
-        Button(enabled = number != null && start != null && !duplicate, onClick = {
-            if (number != null && start != null && step != null) {
-                create(old ?: Zone(number, type, step), Territory(number, start))
-            }
-        }) { Text("Создать") }
-    }, dismissButton = { TextButton(onClick = close) { Text("Отмена") } })
-}
-
-@Composable
-private fun VisitDialog(
-    address: Address, editing: Visit?, quick: Boolean, close: () -> Unit, save: (String, Visit) -> Unit
-) {
-    val context = LocalContext.current
-    var name by rememberSaveable { mutableStateOf(address.name) }
-    var type by rememberSaveable { mutableStateOf(editing?.type ?: if (quick && !address.hasConversation) VisitType.ATTEMPT else address.nextType) }
-    var conversation by rememberSaveable { mutableStateOf(editing?.conversation ?: !quick) }
-    var notes by rememberSaveable { mutableStateOf(editing?.notes.orEmpty()) }
-    var at by rememberSaveable { mutableLongStateOf(editing?.at ?: System.currentTimeMillis()) }
-    var marks by rememberSaveable { mutableStateOf(ArrayList(editing?.marks.orEmpty())) }
-    val title = when {
-        quick -> "Быстрые отметки"
-        editing != null -> "Редактировать посещение"
-        else -> "Добавить посещение"
-    }
-    AlertDialog(onDismissRequest = close, title = { Text(title) }, text = {
-        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (!quick) {
-                Text("Тип посещения", style = MaterialTheme.typography.labelLarge)
-                VisitType.entries.filter { it != VisitType.ATTEMPT || type == VisitType.ATTEMPT }.forEach { value ->
-                    FilterChip(selected = type == value, onClick = { type = value }, label = { Text(value.label) })
-                }
-                OutlinedTextField(name, { name = it }, label = { Text("Имя · необязательно") }, singleLine = true)
-                TextButton(onClick = {
-                    val calendar = Calendar.getInstance().apply { timeInMillis = at }
-                    DatePickerDialog(context, { _, year, month, day ->
-                        calendar.set(year, month, day)
-                        TimePickerDialog(context, { _, hour, minute ->
-                            calendar.set(Calendar.HOUR_OF_DAY, hour)
-                            calendar.set(Calendar.MINUTE, minute)
-                            calendar.set(Calendar.SECOND, 0)
-                            calendar.set(Calendar.MILLISECOND, 0)
-                            at = calendar.timeInMillis
-                        }, calendar.get(Calendar.HOUR_OF_DAY), calendar.get(Calendar.MINUTE), true).show()
-                    }, calendar.get(Calendar.YEAR), calendar.get(Calendar.MONTH), calendar.get(Calendar.DAY_OF_MONTH)).show()
-                }) { Text(dateLabel(at)) }
-                FilterChip(selected = conversation, onClick = {
-                    conversation = true
-                    if (type == VisitType.ATTEMPT) type = address.nextType
-                }, label = { Text("Состоялся разговор") })
-                FilterChip(selected = !conversation, onClick = { conversation = false }, label = { Text("Не удалось поговорить") })
-            }
-            if (!conversation) visitMarks.forEach { mark ->
-                FilterChip(selected = mark in marks, onClick = {
-                    marks = ArrayList(when {
-                        mark in marks -> marks - mark
-                        mark == "Не существует" -> listOf(mark)
-                        mark == "Нет дома" -> marks - "Не существует" - "Дома, но не открыли" + mark
-                        mark == "Дома, но не открыли" -> marks - "Не существует" - "Нет дома" + mark
-                        else -> marks - "Не существует" + mark
-                    })
-                }, label = { Text(mark) })
-            }
-            if (!quick) OutlinedTextField(notes, { notes = it }, label = { Text("Заметки · необязательно") }, minLines = 2)
-        }
-    }, confirmButton = {
-        Button(enabled = conversation || marks.isNotEmpty(), onClick = {
-            val result = if (conversation) emptyList() else marks.toList()
-            val recorded = editing?.copy(type = type, conversation = conversation, marks = result, notes = notes.trim(), at = at)
-                ?: Visit(type, conversation, result, notes.trim(), at)
-            save(name.trim(), recorded)
-        }) { Text("Сохранить") }
     }, dismissButton = { TextButton(onClick = close) { Text("Отмена") } })
 }

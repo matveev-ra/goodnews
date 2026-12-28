@@ -1,0 +1,51 @@
+package com.ramzez.goodnews
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Test
+import java.io.StringWriter
+
+class TerritoryBackupTest {
+    private val sample = TerritoryData(
+        zones = listOf(Zone(2, AreaType.APARTMENTS, 50), Zone(7, AreaType.PRIVATE, 20)),
+        territories = listOf(
+            Territory(2, 5, listOf(AddressGroup("ул. Мира, дом 12", listOf(
+                Address(
+                    42,
+                    name = "Анна",
+                    visits = listOf(
+                        Visit(VisitType.FIRST, true, emptyList(), notes = "Первая беседа", at = 100),
+                        Visit(VisitType.ATTEMPT, false, listOf("Домофон"), at = 200, detail = "Попросили перезвонить")
+                    ),
+                    languageOverride = "Французский",
+                    personOverride = PersonDetails(Interlocutor.WOMAN, age = 39),
+                    addedManually = true
+                )
+            )))),
+            Territory(7, 3, listOf(AddressGroup("Лесная", listOf(Address(3)))))
+        ),
+        apartmentStep = 100,
+        privateStep = 30
+    )
+
+    @Test
+    fun roundTripKeepsAddressesHistoryAndStepSettings() {
+        assertEquals(sample, TerritoryBackup.read(encode().reader()))
+    }
+
+    @Test
+    fun rejectsWrongVersionAndMissingRequiredData() {
+        val copy = encode()
+        assertThrows(InvalidTerritoryBackup::class.java) {
+            TerritoryBackup.read(copy.replace("\"version\":1", "\"version\":2").reader())
+        }
+        assertThrows(InvalidTerritoryBackup::class.java) {
+            TerritoryBackup.read(copy.replace("\"name\":\"Анна\",", "").reader())
+        }
+        assertThrows(InvalidTerritoryBackup::class.java) {
+            TerritoryBackup.read(copy.replace("\"zoneNumber\":2", "\"zoneNumber\":99").reader())
+        }
+    }
+
+    private fun encode(): String = StringWriter().apply { TerritoryBackup.write(sample, this) }.toString()
+}

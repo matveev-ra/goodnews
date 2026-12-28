@@ -4,6 +4,11 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+val updateRepository = providers.gradleProperty("goodNewsUpdateRepository").orElse("").get().trim()
+require(updateRepository.isEmpty() || updateRepository.matches(Regex("[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+"))) {
+    "goodNewsUpdateRepository must be a GitHub owner/repository"
+}
+
 android {
     namespace = "com.ramzez.goodnews"
     compileSdk = 35
@@ -14,6 +19,7 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
+        buildConfigField("String", "GITHUB_UPDATE_REPOSITORY", "\"$updateRepository\"")
     }
 
     compileOptions {
@@ -22,7 +28,10 @@ android {
     }
 
     kotlinOptions { jvmTarget = "11" }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
 }
 
 dependencies {
