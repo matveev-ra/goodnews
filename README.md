@@ -24,7 +24,7 @@ APK появляется в `app/build/outputs/apk/debug/app-debug.apk`. Сис�
 
 ## Обновления через GitHub Releases
 
-В настройках Good News есть проверка последнего стабильного релиза. Укажите публичный репозиторий в корневом `gradle.properties` как `goodNewsUpdateRepository=OWNER/REPOSITORY` или передайте Gradle `-PgoodNewsUpdateRepository=OWNER/REPOSITORY`.
+При запуске Good News автоматически проверяет последний стабильный релиз и предлагает установить обновление, если оно доступно. Ручная проверка также доступна в настройках. Укажите публичный репозиторий в корневом `gradle.properties` как `goodNewsUpdateRepository=OWNER/REPOSITORY` или передайте Gradle `-PgoodNewsUpdateRepository=OWNER/REPOSITORY`.
 
 Для выпуска увеличьте `versionCode`, соберите APK с постоянной подписью и прикрепите его к опубликованному стабильному релизу в виде `goodnews-<versionCode>.apk`. Например, для `versionCode = 2` имя файла будет `goodnews-2.apk`. У релиза должен быть один APK с таким именем. Пользователю показывается тег релиза, а для сравнения используется целочисленный код версии.
 

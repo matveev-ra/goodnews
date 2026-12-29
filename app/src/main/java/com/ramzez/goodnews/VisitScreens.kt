@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -40,10 +41,10 @@ private val Muted = Color(0xFF60586A)
 private val Danger = Color(0xFF9A1830)
 
 @Composable
-internal fun BackArrowButton(back: () -> Unit) {
+internal fun BackArrowButton(back: () -> Unit, tint: Color = Color.White) {
     IconButton(onClick = back) {
         Icon(painterResource(R.drawable.ic_back_arrow), contentDescription = "Назад",
-            modifier = Modifier.size(28.dp), tint = Color.White)
+            modifier = Modifier.size(28.dp), tint = tint)
     }
 }
 
@@ -77,14 +78,27 @@ internal fun AddressHistorySheet(
     changeAge: () -> Unit,
     addVisit: () -> Unit,
     editVisit: (Visit) -> Unit,
-    deleteVisit: (Visit) -> Unit
+    deleteVisit: (Visit) -> Unit,
+    editor: (@Composable () -> Unit)? = null
 ) {
     val height = LocalConfiguration.current.screenHeightDp.dp * 0.84f
+    val historyScroll = rememberLazyListState()
+    val editing by rememberUpdatedState(editor != null)
+    val sheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = { !editing || it != SheetValue.Hidden }
+    )
     ModalBottomSheet(
         onDismissRequest = close,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = SurfaceColor
+        sheetState = sheetState,
+        containerColor = SurfaceColor,
+        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !editing)
     ) {
+        if (editor != null) {
+            Box(Modifier.fillMaxWidth().height(height)) { editor() }
+            return@ModalBottomSheet
+        }
+
         Column(Modifier.fillMaxWidth().height(height).padding(horizontal = 20.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -98,10 +112,11 @@ internal fun AddressHistorySheet(
             }
             LazyColumn(
                 Modifier.fillMaxWidth().weight(1f),
+                state = historyScroll,
                 contentPadding = PaddingValues(top = 16.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                item {
+                item(key = "profile") {
                     val person = address.personDetails
                     PersonInfoSection(profileExpanded, toggleProfile) {
                         Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp)) {
@@ -120,7 +135,7 @@ internal fun AddressHistorySheet(
                 items(address.history, key = { it.id }) { visit ->
                     VisitHistoryCard(visit, edit = { editVisit(visit) }, delete = { deleteVisit(visit) })
                 }
-                item {
+                item(key = "addVisit") {
                     VisitButton("Добавить посещение", addVisit, leading = "＋")
                 }
             }
@@ -216,7 +231,7 @@ private fun VisitHistoryCard(visit: Visit, edit: () -> Unit, delete: () -> Unit)
 @Composable
 internal fun VisitForm(
     address: Address, subtitle: String, editing: Visit?,
-    close: () -> Unit, save: (Address, Visit) -> Unit
+    close: () -> Unit, inSheet: Boolean = false, save: (Address, Visit) -> Unit
 ) {
     val context = LocalContext.current
     var name by rememberSaveable { mutableStateOf(address.name) }
@@ -291,20 +306,33 @@ internal fun VisitForm(
         save(updated, visit)
     }
 
+    val title = if (editing != null) "Редактировать посещение" else "Добавить посещение"
     BackHandler(onBack = close)
     Scaffold(
+        modifier = Modifier.fillMaxSize(),
         containerColor = SurfaceColor,
+        contentWindowInsets = if (inSheet) WindowInsets(0, 0, 0, 0) else ScaffoldDefaults.contentWindowInsets,
         topBar = {
-            VisitHeader(
-                if (editing != null) "Редактировать посещение" else "Добавить посещение",
-                subtitle, close
-            )
+            if (inSheet) {
+                Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 20.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.Top) {
+                    BackArrowButton(close, tint = Purple)
+                    Column(Modifier.weight(1f).padding(top = 5.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(title, style = MaterialTheme.typography.titleLarge)
+                        Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = Muted)
+                    }
+                }
+            } else {
+                VisitHeader(title, subtitle, close)
+            }
         },
         bottomBar = {
+            val insets = if (inSheet) WindowInsets.ime else WindowInsets.navigationBars.union(WindowInsets.ime)
             Box(
-                Modifier.fillMaxWidth().background(SurfaceColor).windowInsetsPadding(
-                    WindowInsets.navigationBars.union(WindowInsets.ime).only(WindowInsetsSides.Bottom)
-                ).padding(horizontal = 20.dp, vertical = 12.dp)
+                Modifier.fillMaxWidth().background(SurfaceColor)
+                    .windowInsetsPadding(insets.only(WindowInsetsSides.Bottom))
+                    .padding(horizontal = 20.dp, vertical = 12.dp)
             ) { VisitButton(confirm, ::submit, enabled = canSaveType && hasRequiredOutcome) }
         }
     ) { padding ->

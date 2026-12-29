@@ -61,7 +61,7 @@ internal object TerritoryBackup {
 
         return territories.all { territory ->
             val zone = zonesByNumber[territory.zoneNumber] ?: return@all false
-            territory.start in 1..zone.step && territory.groups.all { group ->
+            allowsTerritoryStart(territory.start, zone.step, zone.customStep == true) && territory.groups.all { group ->
                 Objects.nonNull(group.label) &&
                     group.addresses.distinctBy { it.number }.size == group.addresses.size &&
                     group.addresses.all { address ->

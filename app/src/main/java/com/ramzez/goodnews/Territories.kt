@@ -9,7 +9,16 @@ enum class AreaType(val label: String, val groupLabel: String, val addressLabel:
     PRIVATE("Частный сектор", "улицу", "Дом")
 }
 
-data class Zone(val number: Int, val type: AreaType, val step: Int)
+data class Zone(
+    val number: Int,
+    val type: AreaType,
+    val step: Int,
+    // Older backups omit this flag and retain the standard number range.
+    val customStep: Boolean? = null
+)
+
+internal fun allowsTerritoryStart(number: Int, step: Int, customStep: Boolean): Boolean =
+    number > 0 && step > 0 && (customStep || number <= step)
 data class Territory(val zoneNumber: Int, val start: Int, val groups: List<AddressGroup> = emptyList()) {
     val hasVisits get() = groups.any { it.hasVisits }
 }

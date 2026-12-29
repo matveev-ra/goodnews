@@ -47,5 +47,22 @@ class TerritoryBackupTest {
         }
     }
 
-    private fun encode(): String = StringWriter().apply { TerritoryBackup.write(sample, this) }.toString()
+    @Test
+    fun customStepSurvivesRestoreAndAllowsAStartAboveTheStep() {
+        val custom = sample.copy(
+            zones = listOf(Zone(8, AreaType.PRIVATE, 1, customStep = true)),
+            territories = listOf(Territory(8, 27), Territory(8, 40))
+        )
+        val copy = encode(custom)
+        assertEquals(custom, TerritoryBackup.read(copy.reader()))
+        assertThrows(InvalidTerritoryBackup::class.java) {
+            TerritoryBackup.read(copy.replace(",\"customStep\":true", "").reader())
+        }
+        assertThrows(InvalidTerritoryBackup::class.java) {
+            TerritoryBackup.read(copy.replace("\"start\":27", "\"start\":0").reader())
+        }
+    }
+
+    private fun encode(data: TerritoryData = sample): String =
+        StringWriter().apply { TerritoryBackup.write(data, this) }.toString()
 }

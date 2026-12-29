@@ -23,6 +23,7 @@ import java.util.Locale
 @Composable
 internal fun TerritorySettingsDialog(
     data: TerritoryData,
+    updates: AppUpdates,
     close: () -> Unit,
     editSteps: () -> Unit,
     restore: (TerritoryData) -> Boolean
@@ -136,7 +137,7 @@ internal fun TerritorySettingsDialog(
                         enabled = !busy
                     ) { Text("Восстановить из файла") }
                     HorizontalDivider()
-                    UpdateSettings(enabled = !busy)
+                    UpdateSettings(updates, enabled = !busy)
                     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                     message?.let { Text(it) }
                 }

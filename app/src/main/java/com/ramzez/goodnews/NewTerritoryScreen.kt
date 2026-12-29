@@ -31,9 +31,10 @@ internal fun NewTerritoryScreen(data: TerritoryData, close: () -> Unit, create: 
     val zoneNumber = zoneText.toIntOrNull()?.takeIf { it > 0 }
     val existing = data.zones.find { it.number == zoneNumber }
     val step = existing?.step ?: stepText.toIntOrNull()?.takeIf { it > 0 }
+    val customStep = if (existing == null) custom else existing.customStep == true
     val enteredNumber = numberText.toIntOrNull()
-    val start = enteredNumber?.takeIf { step != null && it in 1..step }
-    val aboveStep = enteredNumber != null && step != null && enteredNumber > step
+    val start = enteredNumber?.takeIf { step != null && allowsTerritoryStart(it, step, customStep) }
+    val aboveStep = !customStep && enteredNumber != null && step != null && enteredNumber > step
     val numberError = numberText.isNotEmpty() && step != null && start == null
     val duplicate = data.territories.any { it.zoneNumber == zoneNumber && it.start == start }
     val canCreate = zoneNumber != null && start != null && !duplicate
@@ -50,7 +51,8 @@ internal fun NewTerritoryScreen(data: TerritoryData, close: () -> Unit, create: 
             .padding(start = 20.dp, end = 20.dp, bottom = 12.dp, top = 8.dp)) {
             Button(onClick = {
                 if (zoneNumber != null && start != null && step != null && !duplicate)
-                    create(existing ?: Zone(zoneNumber, type, step), Territory(zoneNumber, start))
+                    create(existing ?: Zone(zoneNumber, type, step, customStep = true.takeIf { customStep }),
+                        Territory(zoneNumber, start))
             }, enabled = canCreate,
                 colors = ButtonDefaults.buttonColors(disabledContainerColor = Color(0xFFE9E1F2), disabledContentColor = Color(0xFF60576B)),
                 modifier = Modifier.fillMaxWidth().height(54.dp)) { Text("Создать участок") }
@@ -121,6 +123,7 @@ internal fun NewTerritoryScreen(data: TerritoryData, close: () -> Unit, create: 
             Text(when {
                 duplicate -> "Этот участок уже создан"
                 step == null -> "Введите положительный шаг зоны"
+                customStep -> "Введите положительное целое число"
                 numberError -> "Введите целое число от 1 до $step"
                 else -> "От 1 до $step включительно"
             }, modifier = Modifier.padding(start = 4.dp), fontSize = 13.sp,

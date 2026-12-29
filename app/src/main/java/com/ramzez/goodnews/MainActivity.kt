@@ -51,6 +51,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun TerritoryApp(initial: TerritoryData, store: TerritoryStore) {
     var data by remember { mutableStateOf(initial) }
+    val updates = rememberAppUpdates()
     var peoplePage by rememberSaveable { mutableStateOf(false) }
     var territoryIndex by rememberSaveable { mutableIntStateOf(-1) }
     var groupIndex by rememberSaveable { mutableIntStateOf(-1) }
@@ -114,24 +115,28 @@ private fun TerritoryApp(initial: TerritoryData, store: TerritoryStore) {
 
     val addressTitle = if (address != null && zone != null) "${zone.type.addressLabel} ${address.number}" else ""
     val addressSubtitle = if (group != null) "${group.label} · Зона № ${territory.zoneNumber}" else ""
-    if (address != null && dialog == "visit") {
-        val editing = address.visits.firstOrNull { it.id == visitId }
-        val closeVisit = {
-            dialog = null
-            if (returnToList) addressIndex = -1
-            returnToList = false
-        }
-        key(dialog, visitId) {
-            val visitSubtitle = if (editing != null && zone != null)
-                "Зона № ${zone.number} · ${group.label} · $addressTitle"
-            else "$addressTitle · $addressSubtitle"
-            VisitForm(address, visitSubtitle, editing, close = closeVisit
-            ) { updatedAddress, visit ->
-                val updated = if (editing == null) updatedAddress.withNewVisit(visit) else updatedAddress.copy(
-                    visits = address.visits.map { if (it.id == visit.id) visit else it }
-                )
-                if (replaceAddress(updated)) closeVisit()
-            }
+    val editing = if (dialog == "visit") address?.visits?.firstOrNull { it.id == visitId } else null
+    val visitSubtitle = if (editing != null && zone != null && group != null)
+        "Зона № ${zone.number} · ${group.label} · $addressTitle"
+    else "$addressTitle · $addressSubtitle"
+
+    fun closeVisit() {
+        dialog = null
+        visitId = null
+        if (returnToList) addressIndex = -1
+        returnToList = false
+    }
+
+    fun saveVisit(updatedAddress: Address, visit: Visit) {
+        val updated = if (editing == null) updatedAddress.withNewVisit(visit) else updatedAddress.copy(
+            visits = updatedAddress.visits.map { if (it.id == visit.id) visit else it }
+        )
+        if (replaceAddress(updated)) closeVisit()
+    }
+
+    if (address != null && dialog == "visit" && returnToList) {
+        key(visitId) {
+            VisitForm(address, visitSubtitle, editing, close = ::closeVisit, save = ::saveVisit)
         }
         return
     }
@@ -260,7 +265,12 @@ private fun TerritoryApp(initial: TerritoryData, store: TerritoryStore) {
         }
     }
 
-    if (address != null && dialog == null) {
+    if (updates.showPrompt && dialog == null && territoryIndex < 0) {
+        UpdatePrompt(updates)
+    }
+
+    val visitInHistory = dialog == "visit" && !returnToList
+    if (address != null && (dialog == null || visitInHistory)) {
         val historyTitle = if (peoplePage) "${address.personName} · $addressTitle" else addressTitle
         val historySubtitle = if (peoplePage) {
             "$addressSubtitle · Мой номер ${territory.start}"
@@ -275,7 +285,15 @@ private fun TerritoryApp(initial: TerritoryData, store: TerritoryStore) {
             changeAge = { dialog = "age" },
             addVisit = { visitId = null; dialog = "visit" },
             editVisit = { visitId = it.id; dialog = "visit" },
-            deleteVisit = { visitId = it.id; dialog = "deleteVisit" }
+            deleteVisit = { visitId = it.id; dialog = "deleteVisit" },
+            editor = if (visitInHistory) {
+                {
+                    key(visitId) {
+                        VisitForm(address, visitSubtitle, editing, close = ::closeVisit,
+                            inSheet = true, save = ::saveVisit)
+                    }
+                }
+            } else null
         )
     }
 
@@ -320,7 +338,7 @@ private fun TerritoryApp(initial: TerritoryData, store: TerritoryStore) {
                 if (replaceGroup(group.copy(addresses = updated))) close()
             }
         }
-        "settings" -> TerritorySettingsDialog(data, close, editSteps = { dialog = "steps" }, restore = ::save)
+        "settings" -> TerritorySettingsDialog(data, updates, close, editSteps = { dialog = "steps" }, restore = ::save)
         "steps" -> StepDialog(data, { dialog = "settings" }) { apartments, houses ->
             if (save(data.copy(apartmentStep = apartments, privateStep = houses))) dialog = "settings"
         }
