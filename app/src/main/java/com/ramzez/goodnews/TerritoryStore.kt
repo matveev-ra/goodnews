@@ -36,6 +36,7 @@ class TerritoryStore(context: Context) {
         cipher.init(Cipher.DECRYPT_MODE, key(false), GCMParameterSpec(128, Base64.decode(parts[0], Base64.NO_WRAP)))
         val bytes = cipher.doFinal(Base64.decode(parts[1], Base64.NO_WRAP))
         return checkNotNull(gson.fromJson(bytes.toString(Charsets.UTF_8), TerritoryData::class.java))
+            .withoutUnusedZones()
     }
 
     fun write(data: TerritoryData) {

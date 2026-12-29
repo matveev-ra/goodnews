@@ -406,7 +406,7 @@ private fun TerritoryApp(initial: TerritoryData, store: TerritoryStore) {
                 "Зона № ${selected.zoneNumber} · Мой номер ${selected.start}. Адреса и история этого участка будут удалены.",
                 close
             ) {
-                if (save(data.copy(territories = data.territories.filterIndexed { index, _ -> index != indexToDelete }))) {
+                if (save(data.withoutTerritory(indexToDelete))) {
                     territoryIndex = -1
                     close()
                 }

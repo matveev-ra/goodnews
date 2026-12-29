@@ -48,7 +48,7 @@ internal object TerritoryBackup {
         if (data == null || gson.toJsonTree(data) != payload || !data.hasValidAddressStructure()) {
             throw InvalidTerritoryBackup("Данные резервной копии повреждены.")
         }
-        return data
+        return data.withoutUnusedZones()
     }
 
     private fun TerritoryData.hasValidAddressStructure(): Boolean {

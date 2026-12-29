@@ -5,6 +5,24 @@ import org.junit.Test
 
 class TerritoriesTest {
     @Test
+    fun deletingTheLastTerritoryReleasesTheZoneNumber() {
+        val privateZone = Zone(7, AreaType.PRIVATE, 20)
+        val apartmentZone = Zone(2, AreaType.APARTMENTS, 50)
+        val first = Territory(7, 3)
+        val second = Territory(7, 5)
+        val other = Territory(2, 1)
+        val data = TerritoryData(zones = listOf(privateZone, apartmentZone), territories = listOf(first, second, other))
+
+        val oneLeft = data.withoutTerritory(0)
+        assertEquals(listOf(second, other), oneLeft.territories)
+        assertEquals(listOf(privateZone, apartmentZone), oneLeft.zones)
+
+        val noneLeft = oneLeft.withoutTerritory(0)
+        assertEquals(listOf(other), noneLeft.territories)
+        assertEquals(listOf(apartmentZone), noneLeft.zones)
+    }
+
+    @Test
     fun firstAddressUsesAssignedNumberAndNextUsesZoneStep() {
         val group = AddressGroup("ул. Ленина, дом 12")
         assertEquals(5L, group.next(5, 50))

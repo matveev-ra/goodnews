@@ -77,6 +77,12 @@ class TerritoryBackupTest {
         }
     }
 
+    @Test
+    fun ignoresZoneRecordsWithNoTerritoriesFromAnOlderBackup() {
+        val oldData = sample.copy(zones = sample.zones + Zone(91, AreaType.PRIVATE, 20))
+        assertEquals(sample, TerritoryBackup.read(encode(oldData).reader()))
+    }
+
     private fun encode(data: TerritoryData = sample): String =
         StringWriter().apply { TerritoryBackup.write(data, this) }.toString()
 }

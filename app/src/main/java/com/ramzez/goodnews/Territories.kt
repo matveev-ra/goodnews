@@ -124,6 +124,15 @@ data class TerritoryData(
 ) {
     val apartmentSteps: List<Int>
         get() = listOf(apartmentStep, secondApartmentStep ?: if (apartmentStep == 100) 50 else 100)
+
+    internal fun withoutTerritory(index: Int): TerritoryData =
+        copy(territories = territories.filterIndexed { position, _ -> position != index })
+            .withoutUnusedZones()
+
+    internal fun withoutUnusedZones(): TerritoryData {
+        val activeZoneNumbers = territories.mapTo(mutableSetOf()) { it.zoneNumber }
+        return copy(zones = zones.filter { it.number in activeZoneNumbers })
+    }
 }
 
 enum class VisitResult(val label: String, val detailLabel: String? = null) {

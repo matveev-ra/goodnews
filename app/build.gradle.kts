@@ -22,8 +22,8 @@ android {
         applicationId = "com.ramzez.goodnews"
         minSdk = 24
         targetSdk = 35
-        versionCode = 7
-        versionName = "0.1.6"
+        versionCode = 9
+        versionName = "0.1.8"
         buildConfigField("String", "GITHUB_UPDATE_REPOSITORY", "\"$updateRepository\"")
         buildConfigField("String", "FEEDBACK_EMAIL", "\"$feedbackEmail\"")
     }
