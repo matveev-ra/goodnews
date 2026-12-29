@@ -22,6 +22,10 @@
 APK появляется в `app/build/outputs/apk/debug/app-debug.apk`. Системные параметры Android SDK указываются
 в локальном `local.properties` или через окружение.
 
+## Предложения и ошибки
+
+Адрес получателя задаётся параметром `goodNewsFeedbackEmail` в корневом `gradle.properties`. Good News подставляет тип сообщения, описание и версии приложения и Android в черновик письма. Пользователь отправляет письмо через почтовое приложение.
+
 ## Обновления через GitHub Releases
 
 При запуске Good News автоматически проверяет последний стабильный релиз и предлагает установить обновление, если оно доступно. Ручная проверка также доступна в настройках. Укажите публичный репозиторий в корневом `gradle.properties` как `goodNewsUpdateRepository=OWNER/REPOSITORY` или передайте Gradle `-PgoodNewsUpdateRepository=OWNER/REPOSITORY`.

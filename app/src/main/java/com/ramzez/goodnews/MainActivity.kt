@@ -338,9 +338,15 @@ private fun TerritoryApp(initial: TerritoryData, store: TerritoryStore) {
                 if (replaceGroup(group.copy(addresses = updated))) close()
             }
         }
-        "settings" -> TerritorySettingsDialog(data, updates, close, editSteps = { dialog = "steps" }, restore = ::save)
-        "steps" -> StepDialog(data, { dialog = "settings" }) { apartments, houses ->
-            if (save(data.copy(apartmentStep = apartments, privateStep = houses))) dialog = "settings"
+        "settings" -> TerritorySettingsDialog(
+            data, updates, close, editSteps = { dialog = "steps" },
+            openFeedback = { dialog = "feedback" }, restore = ::save
+        )
+        "feedback" -> FeedbackDialog { dialog = "settings" }
+        "steps" -> StepDialog(data, { dialog = "settings" }) { first, second, houses ->
+            if (save(data.copy(apartmentStep = first, secondApartmentStep = second, privateStep = houses))) {
+                dialog = "settings"
+            }
         }
         "group" -> if (territory != null && zone != null) {
             val apartment = zone.type == AreaType.APARTMENTS
@@ -483,18 +489,31 @@ private fun NumberField(value: String, label: String, change: (String) -> Unit) 
 }
 
 @Composable
-private fun StepDialog(data: TerritoryData, close: () -> Unit, save: (Int, Int) -> Unit) {
-    var apartments by rememberSaveable { mutableStateOf(data.apartmentStep.toString()) }
+private fun StepDialog(data: TerritoryData, close: () -> Unit, save: (Int, Int, Int) -> Unit) {
+    val (firstStep, secondStep) = data.apartmentSteps
+    var firstApartment by rememberSaveable { mutableStateOf(firstStep.toString()) }
+    var secondApartment by rememberSaveable { mutableStateOf(secondStep.toString()) }
     var houses by rememberSaveable { mutableStateOf(data.privateStep.toString()) }
-    val a = apartments.toIntOrNull()?.takeIf { it > 0 }
-    val h = houses.toIntOrNull()?.takeIf { it > 0 }
-    AlertDialog(onDismissRequest = close, title = { Text("Шаг для новых зон") }, text = {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            NumberField(apartments, "Многоэтажные дома") { apartments = it }
-            NumberField(houses, "Частный сектор") { houses = it }
+    val first = firstApartment.toIntOrNull()?.takeIf { it > 0 }
+    val second = secondApartment.toIntOrNull()?.takeIf { it > 0 }
+    val houseStep = houses.toIntOrNull()?.takeIf { it > 0 }
+    val duplicate = first != null && first == second
+    AlertDialog(onDismissRequest = close, title = { Text("Шаги для новых зон") }, text = {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Многоэтажные дома", style = MaterialTheme.typography.titleSmall)
+            NumberField(firstApartment, "Вариант 1") { firstApartment = it }
+            NumberField(secondApartment, "Вариант 2") { secondApartment = it }
+            if (duplicate) {
+                Text("Укажите два разных шага.", color = MaterialTheme.colorScheme.error)
+            }
+            Text("Частный сектор", style = MaterialTheme.typography.titleSmall)
+            NumberField(houses, "Шаг частного сектора") { houses = it }
             Text("Для существующих зон применяется сохранённый шаг.")
         }
     }, confirmButton = {
-        Button(enabled = a != null && h != null, onClick = { if (a != null && h != null) save(a, h) }) { Text("Сохранить") }
+        Button(
+            enabled = first != null && second != null && houseStep != null && !duplicate,
+            onClick = { if (first != null && second != null && houseStep != null && !duplicate) save(first, second, houseStep) }
+        ) { Text("Сохранить") }
     }, dismissButton = { TextButton(onClick = close) { Text("Отмена") } })
 }

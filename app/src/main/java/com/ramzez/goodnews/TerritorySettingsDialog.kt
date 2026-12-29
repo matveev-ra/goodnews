@@ -26,6 +26,7 @@ internal fun TerritorySettingsDialog(
     updates: AppUpdates,
     close: () -> Unit,
     editSteps: () -> Unit,
+    openFeedback: () -> Unit,
     restore: (TerritoryData) -> Boolean
 ) {
     val resolver = LocalContext.current.contentResolver
@@ -118,7 +119,7 @@ internal fun TerritorySettingsDialog(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     OutlinedButton(editSteps, Modifier.fillMaxWidth(), enabled = !busy) {
-                        Text("Шаг для новых зон")
+                        Text("Шаги для новых зон")
                     }
                     HorizontalDivider()
                     Text("Резервная копия", style = MaterialTheme.typography.titleSmall)
@@ -136,6 +137,10 @@ internal fun TerritorySettingsDialog(
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !busy
                     ) { Text("Восстановить из файла") }
+                    HorizontalDivider()
+                    OutlinedButton(openFeedback, Modifier.fillMaxWidth(), enabled = !busy) {
+                        Text("Предложения и ошибки")
+                    }
                     HorizontalDivider()
                     UpdateSettings(updates, enabled = !busy)
                     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())

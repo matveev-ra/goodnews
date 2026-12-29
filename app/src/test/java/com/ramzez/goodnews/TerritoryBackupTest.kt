@@ -30,7 +30,21 @@ class TerritoryBackupTest {
 
     @Test
     fun roundTripKeepsAddressesHistoryAndStepSettings() {
-        assertEquals(sample, TerritoryBackup.read(encode().reader()))
+        val restored = TerritoryBackup.read(encode().reader())
+        assertEquals(sample, restored)
+        assertEquals(listOf(100, 50), restored.apartmentSteps)
+    }
+
+    @Test
+    fun restoresBothApartmentChoicesAndThePrivateStep() {
+        val configured = sample.copy(apartmentStep = 45, secondApartmentStep = 90, privateStep = 24)
+        val restored = TerritoryBackup.read(encode(configured).reader())
+        assertEquals(listOf(45, 90), restored.apartmentSteps)
+        assertEquals(24, restored.privateStep)
+        assertThrows(InvalidTerritoryBackup::class.java) {
+            TerritoryBackup.read(encode(configured.copy(secondApartmentStep = 45)).reader())
+        }
+        assertEquals(listOf(50, 100), TerritoryData().apartmentSteps)
     }
 
     @Test

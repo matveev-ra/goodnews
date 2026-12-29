@@ -25,17 +25,19 @@ internal fun NewTerritoryScreen(data: TerritoryData, close: () -> Unit, create: 
     var zoneText by rememberSaveable { mutableStateOf("") }
     var numberText by rememberSaveable { mutableStateOf("") }
     var type by rememberSaveable { mutableStateOf(AreaType.APARTMENTS) }
-    var stepText by rememberSaveable { mutableStateOf(data.defaultStep(type).toString()) }
-    val presets = if (type == AreaType.APARTMENTS) listOf(50, 100) else listOf(20)
-    var custom by rememberSaveable { mutableStateOf(data.defaultStep(type) !in presets) }
+    var apartmentOption by rememberSaveable { mutableIntStateOf(0) }
+    val apartmentSteps = data.apartmentSteps
     val zoneNumber = zoneText.toIntOrNull()?.takeIf { it > 0 }
     val existing = data.zones.find { it.number == zoneNumber }
-    val step = existing?.step ?: stepText.toIntOrNull()?.takeIf { it > 0 }
-    val customStep = if (existing == null) custom else existing.customStep == true
+    val step = existing?.step ?: when (type) {
+        AreaType.APARTMENTS -> apartmentSteps[apartmentOption]
+        AreaType.PRIVATE -> data.privateStep
+    }
+    val customStep = existing?.customStep == true
     val enteredNumber = numberText.toIntOrNull()
-    val start = enteredNumber?.takeIf { step != null && allowsTerritoryStart(it, step, customStep) }
-    val aboveStep = !customStep && enteredNumber != null && step != null && enteredNumber > step
-    val numberError = numberText.isNotEmpty() && step != null && start == null
+    val start = enteredNumber?.takeIf { allowsTerritoryStart(it, step, customStep) }
+    val aboveStep = !customStep && enteredNumber != null && enteredNumber > step
+    val numberError = numberText.isNotEmpty() && start == null
     val duplicate = data.territories.any { it.zoneNumber == zoneNumber && it.start == start }
     val canCreate = zoneNumber != null && start != null && !duplicate
     val errorColor = Color(0xFF9A3446)
@@ -50,9 +52,8 @@ internal fun NewTerritoryScreen(data: TerritoryData, close: () -> Unit, create: 
         Box(Modifier.fillMaxWidth().background(SurfaceColor).navigationBarsPadding().imePadding()
             .padding(start = 20.dp, end = 20.dp, bottom = 12.dp, top = 8.dp)) {
             Button(onClick = {
-                if (zoneNumber != null && start != null && step != null && !duplicate)
-                    create(existing ?: Zone(zoneNumber, type, step, customStep = true.takeIf { customStep }),
-                        Territory(zoneNumber, start))
+                if (zoneNumber != null && start != null && !duplicate)
+                    create(existing ?: Zone(zoneNumber, type, step), Territory(zoneNumber, start))
             }, enabled = canCreate,
                 colors = ButtonDefaults.buttonColors(disabledContainerColor = Color(0xFFE9E1F2), disabledContentColor = Color(0xFF60576B)),
                 modifier = Modifier.fillMaxWidth().height(54.dp)) { Text("Создать участок") }
@@ -70,13 +71,8 @@ internal fun NewTerritoryScreen(data: TerritoryData, close: () -> Unit, create: 
                 SectionTitle("Тип территории")
                 AreaType.entries.forEach { option ->
                     val selected = option == type
-                    Surface(selected = selected, onClick = {
-                        if (type != option) {
-                            type = option
-                            stepText = data.defaultStep(type).toString()
-                            custom = data.defaultStep(type) !in (if (type == AreaType.APARTMENTS) listOf(50, 100) else listOf(20))
-                        }
-                    }, shape = RoundedCornerShape(14.dp), color = if (selected) Lavender else Color.White,
+                    Surface(selected = selected, onClick = { type = option },
+                        shape = RoundedCornerShape(14.dp), color = if (selected) Lavender else Color.White,
                         border = choiceBorder(selected)) {
                         Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp),
                             verticalAlignment = Alignment.CenterVertically) {
@@ -91,23 +87,24 @@ internal fun NewTerritoryScreen(data: TerritoryData, close: () -> Unit, create: 
                         }
                     }
                 }
-                SectionTitle("Шаг зоны")
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    (presets.map { "+$it" } + "Другой").forEachIndexed { index, label ->
-                        val preset = presets.getOrNull(index)
-                        val selected = if (preset == null) custom else !custom && stepText == preset.toString()
-                        Surface(selected = selected, onClick = {
-                            custom = preset == null
-                            if (preset != null) stepText = preset.toString()
-                        }, modifier = Modifier.weight(1f), shape = CircleShape, color = if (selected) Lavender else Color.White,
-                            border = choiceBorder(selected)) {
-                            Box(Modifier.heightIn(min = 46.dp), contentAlignment = Alignment.Center) {
-                                Text(if (selected) "✓   $label" else label, color = if (selected) Purple else Color.DarkGray)
+                if (type == AreaType.APARTMENTS) {
+                    SectionTitle("Шаг зоны")
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        apartmentSteps.forEachIndexed { index, preset ->
+                            val selected = apartmentOption == index
+                            Surface(
+                                selected = selected, onClick = { apartmentOption = index },
+                                modifier = Modifier.weight(1f), shape = CircleShape,
+                                color = if (selected) Lavender else Color.White, border = choiceBorder(selected)
+                            ) {
+                                Box(Modifier.heightIn(min = 46.dp), contentAlignment = Alignment.Center) {
+                                    Text(if (selected) "✓   +$preset" else "+$preset",
+                                        color = if (selected) Purple else Color.DarkGray)
+                                }
                             }
                         }
                     }
                 }
-                if (custom) FormNumber("Другой шаг", stepText, { stepText = it })
             } else {
                 ExistingZoneCard(existing, Modifier.padding(top = 8.dp))
                 Text(
@@ -122,15 +119,15 @@ internal fun NewTerritoryScreen(data: TerritoryData, close: () -> Unit, create: 
             FormNumber("Мой номер", numberText, { numberText = it }, duplicate || numberError)
             Text(when {
                 duplicate -> "Этот участок уже создан"
-                step == null -> "Введите положительный шаг зоны"
                 customStep -> "Введите положительное целое число"
                 numberError -> "Введите целое число от 1 до $step"
                 else -> "От 1 до $step включительно"
             }, modifier = Modifier.padding(start = 4.dp), fontSize = 13.sp,
                 color = if (numberError || duplicate) errorColor else MaterialTheme.colorScheme.onSurfaceVariant)
             if (aboveStep) {
-                val advice = if (existing == null && type == AreaType.APARTMENTS && step < 100 && enteredNumber <= 100) {
-                    "Измените номер или выберите шаг +100."
+                val alternative = apartmentSteps[1 - apartmentOption]
+                val advice = if (existing == null && type == AreaType.APARTMENTS && enteredNumber <= alternative) {
+                    "Измените номер или выберите шаг +$alternative."
                 } else {
                     "Укажите номер от 1 до $step."
                 }
@@ -142,7 +139,7 @@ internal fun NewTerritoryScreen(data: TerritoryData, close: () -> Unit, create: 
                     Text("При шаге +$step номер $enteredNumber недоступен.\n$advice",
                         modifier = Modifier.padding(16.dp), color = errorColor, fontSize = 14.sp, lineHeight = 20.sp)
                 }
-            } else if (start != null && step != null) {
+            } else if (start != null) {
                 Surface(shape = RoundedCornerShape(18.dp), color = Lavender, modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(if ((existing?.type ?: type) == AreaType.APARTMENTS) "Квартиры в каждом доме" else "Дома на каждой улице",

@@ -52,7 +52,10 @@ internal object TerritoryBackup {
     }
 
     private fun TerritoryData.hasValidAddressStructure(): Boolean {
-        if (apartmentStep <= 0 || privateStep <= 0) return false
+        val (firstApartmentStep, secondApartmentStep) = apartmentSteps
+        if (firstApartmentStep <= 0 || secondApartmentStep <= 0 ||
+            firstApartmentStep == secondApartmentStep || privateStep <= 0
+        ) return false
         val zonesByNumber = zones.associateBy { it.number }
         if (zonesByNumber.size != zones.size ||
             zones.any { it.number <= 0 || it.step <= 0 || !Objects.nonNull(it.type) }

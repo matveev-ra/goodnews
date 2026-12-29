@@ -119,9 +119,11 @@ data class TerritoryData(
     val zones: List<Zone> = emptyList(),
     val territories: List<Territory> = emptyList(),
     val apartmentStep: Int = 50,
-    val privateStep: Int = 20
+    val privateStep: Int = 20,
+    val secondApartmentStep: Int? = null
 ) {
-    fun defaultStep(type: AreaType) = if (type == AreaType.APARTMENTS) apartmentStep else privateStep
+    val apartmentSteps: List<Int>
+        get() = listOf(apartmentStep, secondApartmentStep ?: if (apartmentStep == 100) 50 else 100)
 }
 
 enum class VisitResult(val label: String, val detailLabel: String? = null) {
